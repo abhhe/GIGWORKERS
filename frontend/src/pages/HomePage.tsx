@@ -57,20 +57,24 @@ export function HomePage() {
                 </>
               )}
 
-              <Link
-                to="/jobs"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-800/60 text-white border border-indigo-400/30 text-sm font-medium hover:bg-indigo-800 transition-colors"
-              >
-                <Briefcase className="w-4 h-4" />
-                Browse Open Jobs
-              </Link>
-              <Link
-                to="/workers"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-800/60 text-white border border-indigo-400/30 text-sm font-medium hover:bg-indigo-800 transition-colors"
-              >
-                <Search className="w-4 h-4" />
-                Find Workers
-              </Link>
+              {user?.role !== 'CUSTOMER' && (
+                <Link
+                  to="/jobs"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-800/60 text-white border border-indigo-400/30 text-sm font-medium hover:bg-indigo-800 transition-colors"
+                >
+                  <Briefcase className="w-4 h-4" />
+                  Browse Open Jobs
+                </Link>
+              )}
+              {user?.role !== 'WORKER' && (
+                <Link
+                  to="/workers"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-800/60 text-white border border-indigo-400/30 text-sm font-medium hover:bg-indigo-800 transition-colors"
+                >
+                  <Search className="w-4 h-4" />
+                  Find Workers
+                </Link>
+              )}
             </div>
           </div>
 

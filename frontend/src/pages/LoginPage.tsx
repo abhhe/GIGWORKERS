@@ -122,21 +122,47 @@ export function LoginPage() {
           </button>
         </form>
 
-        <div className="mt-6 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between gap-3">
-          <div>
-            <div className="font-semibold text-slate-800 mb-0.5">Demo Sample Worker Account</div>
-            <div className="font-mono text-[11px]">ramesh.electrician@demo.kaamsetu.local</div>
+        <div className="mt-6 space-y-2.5">
+          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Quick Demo Accounts
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setIdentifier('ramesh.electrician@demo.kaamsetu.local');
-              setPassword('DemoWorker123!');
-            }}
-            className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100 shrink-0 cursor-pointer"
-          >
-            Fill Demo
-          </button>
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="font-semibold text-slate-800 mb-0.5">Demo Labour / Worker</div>
+              <div className="font-mono text-[11px] truncate">
+                ramesh.electrician@demo.kaamsetu.local
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIdentifier('ramesh.electrician@demo.kaamsetu.local');
+                setPassword('DemoWorker123!');
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100 shrink-0 cursor-pointer"
+            >
+              Fill Worker
+            </button>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="font-semibold text-slate-800 mb-0.5">Demo Customer / Contractor</div>
+              <div className="font-mono text-[11px] truncate">
+                anita.contractor@demo.kaamsetu.local
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIdentifier('anita.contractor@demo.kaamsetu.local');
+                setPassword('DemoCustomer123!');
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100 shrink-0 cursor-pointer"
+            >
+              Fill Customer
+            </button>
+          </div>
         </div>
 
         <p className="mt-5 text-center text-sm text-slate-600">

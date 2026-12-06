@@ -43,12 +43,16 @@ export function Navbar() {
           </Link>
 
           <nav className="hidden lg:flex items-center gap-1" aria-label="Main navigation">
-            <Link to="/workers" className={navLinkClass('/workers')}>
-              {t('findWorkers')}
-            </Link>
-            <Link to="/jobs" className={navLinkClass('/jobs', true)}>
-              {t('findJobs')}
-            </Link>
+            {user?.role !== 'WORKER' && (
+              <Link to="/workers" className={navLinkClass('/workers')}>
+                {t('findWorkers')}
+              </Link>
+            )}
+            {user?.role !== 'CUSTOMER' && (
+              <Link to="/jobs" className={navLinkClass('/jobs', true)}>
+                {t('findJobs')}
+              </Link>
+            )}
 
             {user?.role === 'WORKER' && (
               <>
@@ -192,20 +196,24 @@ export function Navbar() {
 
       {menuOpen && (
         <div className="lg:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-1 text-sm">
-          <Link
-            to="/workers"
-            onClick={() => setMenuOpen(false)}
-            className="block px-3 py-2 rounded-lg text-slate-700 font-medium hover:bg-slate-50"
-          >
-            {t('findWorkers')}
-          </Link>
-          <Link
-            to="/jobs"
-            onClick={() => setMenuOpen(false)}
-            className="block px-3 py-2 rounded-lg text-slate-700 font-medium hover:bg-slate-50"
-          >
-            {t('findJobs')}
-          </Link>
+          {user?.role !== 'WORKER' && (
+            <Link
+              to="/workers"
+              onClick={() => setMenuOpen(false)}
+              className="block px-3 py-2 rounded-lg text-slate-700 font-medium hover:bg-slate-50"
+            >
+              {t('findWorkers')}
+            </Link>
+          )}
+          {user?.role !== 'CUSTOMER' && (
+            <Link
+              to="/jobs"
+              onClick={() => setMenuOpen(false)}
+              className="block px-3 py-2 rounded-lg text-slate-700 font-medium hover:bg-slate-50"
+            >
+              {t('findJobs')}
+            </Link>
+          )}
           {user?.role === 'WORKER' && (
             <>
               <Link

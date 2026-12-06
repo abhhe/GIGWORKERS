@@ -128,6 +128,21 @@ router.post(
 );
 
 router.post(
+  '/register-voice-parse',
+  optionalAuth,
+  validateBody(voiceParseSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { transcript, language } = req.body as z.infer<typeof voiceParseSchema>;
+      const result = await parseVoiceProfileTranscript(transcript, language);
+      return res.status(200).json(result);
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+router.post(
   '/voice-parse',
   requireAuth,
   requireRole('WORKER'),

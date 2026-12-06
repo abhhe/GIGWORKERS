@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ApiError } from '../api/client';
+import { Sparkles } from 'lucide-react';
+import { ApiError, apiRequest } from '../api/client';
+import { VoiceInputButton } from '../components/VoiceInputButton';
 import { useAuth } from '../context/AuthContext';
 
 const OCCUPATIONS = [
@@ -33,8 +35,46 @@ export function RegisterPage() {
   const [area, setArea] = useState('');
   const [experienceYears, setExperienceYears] = useState(0);
   const [preferredLanguage, setPreferredLanguage] = useState('en');
+  const [voiceTranscript, setVoiceTranscript] = useState('');
+  const [voiceStatus, setVoiceStatus] = useState('');
+  const [parsingVoice, setParsingVoice] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const handleVoiceParse = async () => {
+    const clean = voiceTranscript.trim();
+    if (clean.length < 3) return;
+    setParsingVoice(true);
+    setVoiceStatus('');
+    try {
+      const res = await apiRequest<{
+        suggestions: {
+          fullName?: string;
+          phone?: string;
+          profession?: string;
+          experienceYears?: number;
+          city?: string;
+          area?: string;
+        };
+        mode: string;
+      }>('/api/v1/ai/register-voice-parse', {
+        method: 'POST',
+        body: JSON.stringify({ transcript: clean, language: preferredLanguage }),
+      });
+      const s = res.suggestions;
+      if (s.fullName && !fullName) setFullName(s.fullName);
+      if (s.phone && !phone) setPhone(s.phone);
+      if (s.profession && OCCUPATIONS.includes(s.profession)) setProfession(s.profession);
+      if (s.experienceYears !== undefined) setExperienceYears(s.experienceYears);
+      if (s.city) setCity(s.city);
+      if (s.area) setArea(s.area);
+      setVoiceStatus('Form fields updated from your voice input. Please review before submitting.');
+    } catch {
+      setVoiceStatus('Could not parse automatically. Please review and fill the fields below.');
+    } finally {
+      setParsingVoice(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,6 +149,53 @@ export function RegisterPage() {
             className="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700"
           >
             {error}
+          </div>
+        )}
+
+        {role === 'WORKER' && (
+          <div className="mt-5 p-4 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-semibold text-indigo-900">
+                  Voice Registration for Labour / Workers
+                </div>
+                <p className="text-[11px] text-indigo-700">
+                  Speak your name, trade, experience, city &amp; phone (e.g. &ldquo;My name is Suresh, Electrician, 5 years in Hyderabad, 9876543210&rdquo;).
+                </p>
+              </div>
+              <VoiceInputButton
+                language={
+                  preferredLanguage === 'hi' || preferredLanguage === 'te' ? preferredLanguage : 'en'
+                }
+                onTranscript={(text) =>
+                  setVoiceTranscript((prev) => (prev ? `${prev} ${text}` : text))
+                }
+              />
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                aria-label="Voice registration transcript"
+                value={voiceTranscript}
+                onChange={(e) => setVoiceTranscript(e.target.value)}
+                placeholder="Spoken text appears here (editable)..."
+                className="flex-1 px-3 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs"
+              />
+              <button
+                type="button"
+                disabled={parsingVoice || voiceTranscript.trim().length < 3}
+                onClick={handleVoiceParse}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 shrink-0 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                {parsingVoice ? 'Filling...' : 'Auto-Fill Form'}
+              </button>
+            </div>
+            {voiceStatus && (
+              <p role="status" className="text-[11px] text-indigo-800 font-medium">
+                {voiceStatus}
+              </p>
+            )}
           </div>
         )}
 

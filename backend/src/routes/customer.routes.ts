@@ -5,6 +5,7 @@ import { validateBody } from '../middleware/validate';
 import { evaluateWorkerMatch } from '../services/matching.service';
 import { prisma } from '../utils/db';
 import { parseJsonArray, sanitizeCustomerProfile, sanitizeUser } from '../utils/sanitize';
+import { formatPublicWorkerSummary } from '../utils/workerFormatting';
 import {
   deleteUploadedImageByUrl,
   imageUploadMiddleware,
@@ -186,8 +187,9 @@ router.get('/me/dashboard', async (req: Request, res: Response, next: NextFuncti
         include: {
           user: { select: { fullName: true, isSample: true } },
           skills: { include: { skill: true } },
-          portfolioProjects: { select: { id: true } },
-          reviews: { select: { rating: true } },
+          portfolioProjects: { where: { isHidden: false }, select: { id: true } },
+          reviews: { where: { isHidden: false }, select: { rating: true } },
+          jobCompletions: { select: { id: true } },
         },
       }),
     ]);
@@ -221,18 +223,7 @@ router.get('/me/dashboard', async (req: Request, res: Response, next: NextFuncti
         );
 
         return {
-          workerCode: w.workerCode,
-          fullName: w.user.fullName,
-          isSample: w.user.isSample,
-          profession: w.profession,
-          city: w.city,
-          area: w.publicLocationLevel === 'CITY_AREA' ? w.area : null,
-          experienceYears: w.experienceYears,
-          availabilityStatus: w.availabilityStatus,
-          verificationStatus: w.verificationStatus,
-          portfolioCount: w.portfolioProjects.length,
-          averageRating,
-          reviewCount,
+          ...formatPublicWorkerSummary(w),
           match,
         };
       })

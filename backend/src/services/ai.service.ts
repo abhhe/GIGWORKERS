@@ -97,10 +97,13 @@ const portfolioAiResponseSchema = z.object({
 });
 
 const voiceParseResponseSchema = z.object({
+  fullName: z.string().optional(),
+  phone: z.string().optional(),
   profession: z.string().optional(),
   skills: z.array(z.string()).default([]),
   experienceYears: z.number().int().min(0).max(60).optional(),
   city: z.string().optional(),
+  area: z.string().optional(),
   bioDraft: z.string().optional(),
 });
 
@@ -367,7 +370,7 @@ export async function parseVoiceProfileTranscript(transcript: string, language =
   const cleanTranscript = sanitizeUntrustedText(transcript, 800);
 
   const aiResult = await callGeminiJson(
-    'Extract worker profile fields (profession, skills, experienceYears, city, bioDraft) strictly from the provided transcript. Never invent facts not present in the transcript.',
+    'Extract worker registration/profile fields (fullName, phone, profession, skills, experienceYears, city, area, bioDraft) strictly from the provided transcript. Never invent facts not present in the transcript.',
     { transcript: cleanTranscript, language, supportedProfessions: PROFESSIONS },
     voiceParseResponseSchema
   );
@@ -385,9 +388,22 @@ export async function parseVoiceProfileTranscript(transcript: string, language =
     if (lower.includes('bijli') || lower.includes('electric')) profession = 'Electrician';
     else if (lower.includes('nal') || lower.includes('plumb')) profession = 'Plumber';
     else if (lower.includes('carpent') || lower.includes('lakdi')) profession = 'Carpenter';
+    else if (lower.includes('mason') || lower.includes('rajmistri') || lower.includes('mistri')) profession = 'Mason';
     else if (lower.includes('paint')) profession = 'Painter';
     else if (lower.includes('weld')) profession = 'Welder';
+    else if (lower.includes('tile')) profession = 'Tile Installer';
+    else if (lower.includes('labour') || lower.includes('labor') || lower.includes('mazdoor') || lower.includes('helper')) {
+      profession = 'Construction Labourer';
+    } else if (lower.includes('furniture')) profession = 'Furniture Craftsman';
   }
+
+  const nameMatch = cleanTranscript.match(
+    /(?:my name is|i am|naam|mera naam)\s+([A-Za-z]+(?:\s+[A-Za-z]+){0,2})/i
+  );
+  const fullName = nameMatch ? nameMatch[1].trim() : undefined;
+
+  const phoneMatch = cleanTranscript.match(/\b(\d{10})\b/);
+  const phone = phoneMatch ? phoneMatch[1] : undefined;
 
   const skills: string[] = [];
   for (const entry of SKILL_KEYWORDS) {
@@ -404,6 +420,8 @@ export async function parseVoiceProfileTranscript(transcript: string, language =
 
   return {
     suggestions: {
+      fullName,
+      phone,
       profession,
       skills,
       experienceYears,

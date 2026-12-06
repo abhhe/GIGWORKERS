@@ -26,7 +26,7 @@ export function WorkerCard({
   onToggleCompare?: (workerCode: string) => void;
 }) {
   const [showFactors, setShowFactors] = useState(false);
-  const locationText = [worker.location.area, worker.location.city].filter(Boolean).join(', ');
+  const locationText = [worker.location?.area, worker.location?.city].filter(Boolean).join(', ');
 
   return (
     <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-indigo-200 hover:shadow-sm transition-all">
@@ -71,7 +71,7 @@ export function WorkerCard({
         <div className="grid grid-cols-2 gap-2 text-xs text-slate-600">
           <div className="flex items-center gap-1">
             <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span className="truncate">{locationText || worker.location.city}</span>
+            <span className="truncate">{locationText || worker.location?.city || ''}</span>
           </div>
           <div className="flex items-center gap-1">
             <Briefcase className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -93,7 +93,7 @@ export function WorkerCard({
 
         {worker.bio && <p className="text-xs text-slate-600 line-clamp-2">{worker.bio}</p>}
 
-        {worker.skills.length > 0 && (
+        {worker.skills && worker.skills.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {worker.skills.slice(0, 4).map((s) => (
               <span
