@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+backend/node_modules/
+frontend/node_modules/
+
+# Environment variables
+.env
+.env.local
+backend/.env
+frontend/.env
+
+# Database files
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+backend/prisma/*.db
+backend/prisma/*.db-journal
+backend/tests/*.db
+backend/tests/*.db-journal
+
+# Build outputs
+dist/
+build/
+backend/dist/
+frontend/dist/
+
+# Uploaded media (keep directory placeholder)
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/private_uploads/*
+!backend/private_uploads/.gitkeep
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

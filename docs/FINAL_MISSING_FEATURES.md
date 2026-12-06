@@ -1,0 +1,22 @@
+# KAAM-SETU — Critical Bugs & Missing Features (Prioritized)
+
+- **P1-01 (Deployment):** Live public Render & Vercel URLs are not yet provisioned (`BLOCKED` until pushed to GitHub and connected in Render/Vercel).
+  - *Impact:* Judges cannot access a public URL until deployed.
+  - *Fix:* Push to GitHub, deploy `render.yaml` + `frontend/`, set `GEMINI_API_KEY` and `VITE_API_BASE_URL`.
+- **P1-02 (AI Verification):** Live Gemini API connectivity is `BLOCKED` locally because `GEMINI_API_KEY` is unset.
+  - *Impact:* AI features currently run in deterministic fallback mode.
+  - *Fix:* Add `GEMINI_API_KEY` in Render Backend Environment and run `POST /api/v1/ai/status/test`.
+- **P1-03 (Security):** Admin MFA is `NOT IMPLEMENTED`.
+  - *Impact:* Admin accounts rely on password + JWT only.
+  - *Fix:* Add TOTP 2FA for `ADMIN` login in a post-hackathon hardening pass.
+- **P2-01 (Job Reviews):** Multi-worker jobs (`workersRequired > 1`) only allow one review per job (`job.reviews.length > 0`).
+  - *Impact:* Cannot review multiple hired workers on the same job posting.
+  - *Fix:* Check review uniqueness per `applicationId` instead of `job.reviews.length > 0`.
+- **P2-02 (Auth):** Password recovery / forgot-password flow is `NOT IMPLEMENTED`.
+  - *Impact:* Users who forget passwords require admin/DB intervention.
+  - *Fix:* Add email/OTP password reset flow.
+- **P2-03 (QA):** No headless browser E2E or axe-core accessibility test suite executed.
+  - *Impact:* Responsive layout & Web Speech API are verified by code inspection & Vite build only.
+  - *Fix:* Add Playwright smoke tests + live browser walkthrough on deployed URLs.
+- **P3-01 (Maintenance):** `RevokedToken` table has no scheduled cleanup of expired JTIs.
+  - *Fix:* Periodically `deleteMany({ where: { expiresAt: { lt: new Date() } } })`.

@@ -1,0 +1,560 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  fullName     String
+  email        String?  @unique
+  phone        String?  @unique
+  passwordHash String
+  role         String   // WORKER | CUSTOMER | ADMIN
+  isActive     Boolean  @default(true)
+  isSample     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  workerProfile        WorkerProfile?
+  customerProfile      CustomerProfile?
+  jobs                 Job[]                 @relation("CustomerJobs")
+  shortlists            Shortlist[]           @relation("CustomerShortlists")
+  customerShortlists    CustomerShortlist[]   @relation("SavedCustomerShortlists")
+  enquiriesSent         Enquiry[]             @relation("CustomerEnquiries")
+  recentlyViewedWorkers RecentlyViewedWorker[] @relation("CustomerViewedWorkers")
+  reviewsWritten        Review[]              @relation("CustomerReviews")
+  jobCompletions       JobCompletion[]       @relation("CustomerCompletions")
+  verificationsReviewed VerificationRequest[] @relation("AdminVerifications")
+  notifications        Notification[]
+  complaintsReported    Complaint[]           @relation("ReportedComplaints")
+  complaintsTargeted    Complaint[]           @relation("TargetedComplaints")
+  complaintsResolved    Complaint[]           @relation("ResolvedComplaints")
+  auditLogs             AuditLog[]            @relation("ActorAuditLogs")
+  jobAssignments        JobAssignment[]       @relation("CustomerAssignments")
+
+  @@index([role])
+  @@index([isActive])
+}
+
+model RevokedToken {
+  id        String   @id @default(uuid())
+  jti       String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+model WorkerProfile {
+  id                      String   @id @default(uuid())
+  userId                  String   @unique
+  workerCode              String   @unique
+  profession              String
+  profilePhotoUrl         String?
+  specializations         String   @default("[]")
+  preferredCategories     String   @default("[]")
+  previousExperience      String   @default("")
+  certifications          String   @default("")
+  experienceYears         Int      @default(0)
+  city                    String
+  district                String   @default("")
+  area                    String   @default("")
+  state                   String   @default("")
+  latitude                Float?
+  longitude               Float?
+  serviceRadiusKm         Int      @default(15)
+  bio                     String   @default("")
+  dailyRateMin            Int?
+  dailyRateMax            Int?
+  availabilityStatus      String   @default("AVAILABLE") // AVAILABLE | BUSY | UNAVAILABLE
+  preferredWorkingHours   String   @default("Flexible (9 AM - 6 PM)")
+  preferredEmploymentType String   @default("DAILY_WAGE") // DAILY_WAGE | CONTRACT | PROJECT_BASED | FULL_TIME
+  preferredLanguage       String   @default("en")
+  showPhonePublicly       Boolean  @default(false)
+  showEmailPublicly       Boolean  @default(false)
+  publicLocationLevel     String   @default("CITY_AREA") // CITY_ONLY | CITY_AREA
+  isProfilePublic         Boolean  @default(true)
+  profileViews            Int      @default(0)
+  verificationStatus      String   @default("UNVERIFIED") // UNVERIFIED | PENDING | VERIFIED | REJECTED
+  kaamScore               Int      @default(0)
+  kaamScoreBreakdown      String   @default("{}")
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  user                 User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skills               WorkerSkill[]
+  portfolioProjects    PortfolioProject[]
+  applications          JobApplication[]
+  jobAssignments        JobAssignment[]
+  shortlists            Shortlist[]
+  customerShortlists   CustomerShortlist[]
+  enquiries            Enquiry[]
+  recentlyViewedBy     RecentlyViewedWorker[]
+  reviews              Review[]
+  verificationRequests VerificationRequest[]
+  jobCompletions       JobCompletion[]
+
+  @@index([profession])
+  @@index([city])
+  @@index([availabilityStatus])
+  @@index([verificationStatus])
+  @@index([kaamScore])
+}
+
+model CustomerProfile {
+  id                String   @id @default(uuid())
+  userId            String   @unique
+  customerType      String   @default("INDIVIDUAL") // INDIVIDUAL | CONTRACTOR | BUSINESS
+  profilePhotoUrl   String?
+  state             String   @default("")
+  district          String   @default("")
+  city              String
+  area              String   @default("")
+  preferredLanguage String   @default("en")
+  contactPreference String   @default("PLATFORM_ENQUIRY") // PLATFORM_ENQUIRY | PHONE | EMAIL
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([customerType])
+  @@index([city])
+}
+
+model Skill {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  category  String   @default("General")
+  createdAt DateTime @default(now())
+
+  workerSkills WorkerSkill[]
+  jobSkills    JobSkill[]
+
+  @@index([category])
+}
+
+model WorkerSkill {
+  id              String   @id @default(uuid())
+  workerProfileId String
+  skillId         String
+  yearsUsed       Int      @default(0)
+  createdAt       DateTime @default(now())
+
+  workerProfile WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  skill         Skill         @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([workerProfileId, skillId])
+  @@index([workerProfileId])
+  @@index([skillId])
+}
+
+model PortfolioProject {
+  id                 String   @id @default(uuid())
+  workerProfileId    String
+  title              String
+  category           String
+  description        String
+  skillsDemonstrated String   @default("[]")
+  location           String   @default("")
+  completionDate     String   @default("")
+  duration           String   @default("")
+  completedPeriod    String   @default("")
+  isAiAssisted       Boolean  @default(false)
+  isHidden           Boolean  @default(false)
+  provenance         String   @default("SELF_REPORTED") // SELF_REPORTED | CUSTOMER_CONFIRMED
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  workerProfile WorkerProfile  @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  media         ProjectMedia[]
+
+  @@index([workerProfileId])
+  @@index([category])
+}
+
+model ProjectMedia {
+  id                 String   @id @default(uuid())
+  portfolioProjectId String
+  imageUrl           String
+  mediaType          String   @default("IMAGE")
+  stage              String   @default("GENERAL") // BEFORE | AFTER | GENERAL
+  caption            String   @default("")
+  createdAt          DateTime @default(now())
+
+  portfolioProject PortfolioProject @relation(fields: [portfolioProjectId], references: [id], onDelete: Cascade)
+
+  @@index([portfolioProjectId])
+}
+
+model Job {
+  id                    String   @id @default(uuid())
+  customerId            String
+  title                 String
+  description           String
+  tradeCategory         String
+  state                 String   @default("")
+  district              String   @default("")
+  city                  String
+  area                  String   @default("")
+  latitude              Float?
+  longitude             Float?
+  workType              String   @default("ONE_TIME") // ONE_TIME | DAILY | CONTRACT | LONG_TERM
+  budgetMin             Int?
+  budgetMax             Int?
+  budgetType            String   @default("FIXED") // FIXED | DAILY | HOURLY | NEGOTIABLE
+  expectedStartDate     String   @default("")
+  expectedDuration      String   @default("")
+  workersRequired       Int      @default(1)
+  minExperienceYears    Int      @default(0)
+  urgency               String   @default("NORMAL") // IMMEDIATE | NORMAL | FLEXIBLE
+  applicationDeadline   String   @default("")
+  contactPreference     String   @default("PLATFORM_ENQUIRY")
+  status                String   @default("OPEN") // DRAFT | OPEN | PAUSED | CLOSED | IN_PROGRESS | COMPLETED | CANCELLED | MODERATED_HIDDEN
+  workStatus            String   @default("NOT_STARTED") // NOT_STARTED | IN_PROGRESS | COMPLETION_REQUESTED | COMPLETED | DISPUTED | CANCELLED
+  completionRequestedBy String?  // WORKER | CUSTOMER
+  cancellationReason    String?
+  disputeReason         String?
+  isSample              Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  customer       User               @relation("CustomerJobs", fields: [customerId], references: [id], onDelete: Cascade)
+  requiredSkills JobSkill[]
+  applications   JobApplication[]
+  assignments    JobAssignment[]
+  statusHistory  JobStatusHistory[]
+  shortlists     Shortlist[]
+  reviews        Review[]
+  completions    JobCompletion[]
+  complaints     Complaint[]
+
+  @@index([customerId])
+  @@index([tradeCategory])
+  @@index([city])
+  @@index([status])
+  @@index([workStatus])
+}
+
+model JobSkill {
+  id        String   @id @default(uuid())
+  jobId     String
+  skillId   String
+  createdAt DateTime @default(now())
+
+  job   Job   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, skillId])
+  @@index([jobId])
+  @@index([skillId])
+}
+
+model JobApplication {
+  id                      String   @id @default(uuid())
+  jobId                   String
+  workerProfileId         String
+  coverNote               String   @default("")
+  relevantExperienceYears Int      @default(0)
+  relevantSkills          String   @default("[]")
+  expectedAvailability    String   @default("IMMEDIATE")
+  proposedRate            Int?
+  matchScore              Int      @default(0)
+  matchExplanation        String   @default("[]")
+  status                  String   @default("PENDING") // PENDING | SHORTLISTED | CONTACTED | ACCEPTED | REJECTED | WITHDRAWN
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  job           Job                        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  workerProfile WorkerProfile              @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  assignment    JobAssignment?
+  statusHistory ApplicationStatusHistory[]
+  review        Review?
+  completion    JobCompletion?
+
+  @@unique([jobId, workerProfileId])
+  @@index([jobId])
+  @@index([workerProfileId])
+  @@index([status])
+}
+
+model JobAssignment {
+  id              String   @id @default(uuid())
+  jobId           String
+  applicationId   String   @unique
+  customerId      String
+  workerProfileId String
+  agreedRate      Int?
+  status          String   @default("ACTIVE") // ACTIVE | COMPLETED | CANCELLED
+  assignedAt      DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  job           Job            @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  customer      User           @relation("CustomerAssignments", fields: [customerId], references: [id], onDelete: Cascade)
+  workerProfile WorkerProfile  @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, workerProfileId])
+  @@index([jobId])
+  @@index([customerId])
+  @@index([workerProfileId])
+}
+
+model JobStatusHistory {
+  id          String   @id @default(uuid())
+  jobId       String
+  fromStatus  String
+  toStatus    String
+  changedById String
+  reason      String   @default("")
+  createdAt   DateTime @default(now())
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+}
+
+model ApplicationStatusHistory {
+  id            String   @id @default(uuid())
+  applicationId String
+  fromStatus    String
+  toStatus      String
+  changedById   String
+  note          String   @default("")
+  createdAt     DateTime @default(now())
+
+  application JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId])
+}
+
+model Shortlist {
+  id              String   @id @default(uuid())
+  jobId           String
+  customerId      String
+  workerProfileId String
+  notes           String   @default("")
+  createdAt       DateTime @default(now())
+
+  job           Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  customer      User          @relation("CustomerShortlists", fields: [customerId], references: [id], onDelete: Cascade)
+  workerProfile WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, workerProfileId])
+  @@index([customerId])
+}
+
+model JobCompletion {
+  id              String   @id @default(uuid())
+  jobId           String
+  applicationId   String   @unique
+  customerId      String
+  workerProfileId String
+  notes           String   @default("")
+  confirmedAt     DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  job           Job            @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  customer      User           @relation("CustomerCompletions", fields: [customerId], references: [id], onDelete: Cascade)
+  workerProfile WorkerProfile  @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+  @@index([workerProfileId])
+}
+
+model Review {
+  id                  String   @id @default(uuid())
+  jobId               String
+  applicationId       String   @unique
+  customerId          String
+  workerProfileId     String
+  rating              Int
+  comment             String   @default("")
+  isCustomerConfirmed Boolean  @default(true)
+  isReported          Boolean  @default(false)
+  isHidden            Boolean  @default(false)
+  reportReason        String?
+  createdAt           DateTime @default(now())
+
+  job           Job            @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  customer      User           @relation("CustomerReviews", fields: [customerId], references: [id], onDelete: Cascade)
+  workerProfile WorkerProfile  @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+
+  @@index([workerProfileId])
+  @@index([jobId])
+}
+
+model VerificationRequest {
+  id              String    @id @default(uuid())
+  workerProfileId String
+  documentType    String
+  documentUrl     String?
+  notes           String    @default("")
+  checkedItems    String    @default("")
+  status          String    @default("PENDING") // PENDING | UNDER_REVIEW | ADDITIONAL_INFORMATION_REQUIRED | APPROVED | REJECTED
+  reviewedById    String?
+  reviewNotes     String?
+  createdAt       DateTime  @default(now())
+  reviewedAt      DateTime?
+  updatedAt       DateTime  @updatedAt
+
+  workerProfile WorkerProfile         @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  reviewedBy    User?                 @relation("AdminVerifications", fields: [reviewedById], references: [id])
+  history       VerificationHistory[]
+
+  @@index([workerProfileId])
+  @@index([status])
+}
+
+model VerificationHistory {
+  id                    String   @id @default(uuid())
+  verificationRequestId String
+  fromStatus            String
+  toStatus              String
+  actorId               String
+  note                  String   @default("")
+  createdAt             DateTime @default(now())
+
+  verificationRequest VerificationRequest @relation(fields: [verificationRequestId], references: [id], onDelete: Cascade)
+
+  @@index([verificationRequestId])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("INFO") // INFO | JOB_UPDATE | VERIFICATION | REVIEW
+  linkUrl   String   @default("")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+model Complaint {
+  id              String   @id @default(uuid())
+  reporterId      String
+  targetUserId    String?
+  jobId           String?
+  category        String   @default("GENERAL")
+  reason          String
+  description     String
+  status          String   @default("OPEN") // OPEN | UNDER_REVIEW | WAITING_FOR_INFORMATION | RESOLVED | REJECTED | CLOSED
+  internalNotes   String   @default("")
+  resolutionNotes String?
+  resolvedById    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  reporter   User               @relation("ReportedComplaints", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetUser User?              @relation("TargetedComplaints", fields: [targetUserId], references: [id])
+  resolvedBy User?              @relation("ResolvedComplaints", fields: [resolvedById], references: [id])
+  job        Job?               @relation(fields: [jobId], references: [id])
+  history    ComplaintHistory[]
+
+  @@index([reporterId])
+  @@index([status])
+}
+
+model ComplaintHistory {
+  id          String   @id @default(uuid())
+  complaintId String
+  fromStatus  String
+  toStatus    String
+  actorId     String
+  note        String   @default("")
+  isInternal  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  complaint Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+
+  @@index([complaintId])
+}
+
+model ModerationAction {
+  id         String   @id @default(uuid())
+  adminId    String
+  targetType String   // JOB | REVIEW | PORTFOLIO_PROJECT | WORKER_PROFILE
+  targetId   String
+  action     String   // HIDE | RESTORE | FLAG
+  reason     String
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String
+  action     String
+  entityType String
+  entityId   String
+  details    String   @default("{}")
+  createdAt  DateTime @default(now())
+
+  actor User @relation("ActorAuditLogs", fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([actorId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model CustomerShortlist {
+  id              String   @id @default(uuid())
+  customerId      String
+  workerProfileId String
+  notes           String   @default("")
+  createdAt       DateTime @default(now())
+
+  customer      User          @relation("SavedCustomerShortlists", fields: [customerId], references: [id], onDelete: Cascade)
+  workerProfile WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, workerProfileId])
+  @@index([customerId])
+  @@index([workerProfileId])
+}
+
+model Enquiry {
+  id              String   @id @default(uuid())
+  customerId      String
+  workerProfileId String
+  subject         String
+  message         String
+  workLocation    String   @default("")
+  preferredDate   String   @default("")
+  contactConsent  Boolean  @default(true)
+  status          String   @default("PENDING") // PENDING | ACCEPTED | DECLINED | COMPLETED
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  customer      User          @relation("CustomerEnquiries", fields: [customerId], references: [id], onDelete: Cascade)
+  workerProfile WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([workerProfileId])
+  @@index([status])
+}
+
+model RecentlyViewedWorker {
+  id              String   @id @default(uuid())
+  customerId      String
+  workerProfileId String
+  viewedAt        DateTime @default(now())
+
+  customer      User          @relation("CustomerViewedWorkers", fields: [customerId], references: [id], onDelete: Cascade)
+  workerProfile WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, workerProfileId])
+  @@index([customerId, viewedAt])
+}
