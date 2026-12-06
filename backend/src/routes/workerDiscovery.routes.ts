@@ -6,79 +6,13 @@ import { evaluateWorkerMatch } from '../services/matching.service';
 import { prisma } from '../utils/db';
 import { distanceKm } from '../utils/location';
 import { parseJsonArray } from '../utils/sanitize';
+import { formatPublicWorkerSummary } from '../utils/workerFormatting';
 
 const router = Router();
 
 const compareSchema = z.object({
   workerCodes: z.array(z.string().trim().min(1)).min(1).max(3),
 });
-
-function formatPublicWorkerSummary(w: {
-  workerCode: string;
-  profession: string;
-  profilePhotoUrl: string | null;
-  specializations: string;
-  experienceYears: number;
-  city: string;
-  district: string;
-  area: string;
-  state: string;
-  latitude: number | null;
-  longitude: number | null;
-  serviceRadiusKm: number;
-  bio: string;
-  availabilityStatus: string;
-  preferredEmploymentType: string;
-  publicLocationLevel: string;
-  verificationStatus: string;
-  kaamScore: number;
-  updatedAt: Date;
-  user: { fullName: string; isSample: boolean };
-  skills: Array<{ skill: { id: string; name: string; category: string }; yearsUsed: number }>;
-  portfolioProjects: Array<{ id: string }>;
-  reviews: Array<{ rating: number }>;
-  jobCompletions: Array<{ id: string }>;
-}) {
-  const reviewCount = w.reviews.length;
-  const averageRating =
-    reviewCount > 0
-      ? Number((w.reviews.reduce((sum, r) => sum + r.rating, 0) / reviewCount).toFixed(1))
-      : null;
-
-  return {
-    workerCode: w.workerCode,
-    fullName: w.user.fullName,
-    isSample: w.user.isSample,
-    profession: w.profession,
-    profilePhotoUrl: w.profilePhotoUrl,
-    specializations: parseJsonArray(w.specializations),
-    experienceYears: w.experienceYears,
-    bio: w.bio,
-    location: {
-      city: w.city,
-      area: w.publicLocationLevel === 'CITY_AREA' ? w.area : null,
-      district: w.publicLocationLevel === 'CITY_AREA' ? w.district : null,
-      state: w.state,
-      serviceRadiusKm: w.serviceRadiusKm,
-      visibilityLevel: w.publicLocationLevel,
-    },
-    availabilityStatus: w.availabilityStatus,
-    preferredEmploymentType: w.preferredEmploymentType,
-    verificationStatus: w.verificationStatus,
-    kaamScore: w.kaamScore,
-    portfolioCount: w.portfolioProjects.length,
-    completedJobsCount: w.jobCompletions.length,
-    averageRating,
-    reviewCount,
-    skills: w.skills.map((ws) => ({
-      id: ws.skill.id,
-      name: ws.skill.name,
-      category: ws.skill.category,
-      yearsUsed: ws.yearsUsed,
-    })),
-    updatedAt: w.updatedAt,
-  };
-}
 
 async function handleWorkerSearch(req: Request, res: Response, next: NextFunction) {
   try {

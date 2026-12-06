@@ -4,7 +4,10 @@ import { z } from 'zod';
 import { env } from '../config/env';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { validateBody } from '../middleware/validate';
-import { recomputeWorkerKaamScore } from '../services/profileCompletion.service';
+import {
+  moderateEntityVisibility,
+  processVerificationDecision,
+} from '../services/admin.service';
 import { prisma } from '../utils/db';
 import { resolvePrivateDocPath } from '../utils/uploadSecurity';
 
@@ -59,12 +62,6 @@ const moderateVisibilitySchema = z.object({
   isHidden: z.boolean(),
   reason: z.string().trim().min(4, 'Please provide a moderation reason').max(400),
 });
-
-const VERIFICATION_TRANSITIONS: Record<string, string[]> = {
-  PENDING: ['UNDER_REVIEW', 'ADDITIONAL_INFORMATION_REQUIRED', 'APPROVED', 'REJECTED'],
-  UNDER_REVIEW: ['ADDITIONAL_INFORMATION_REQUIRED', 'APPROVED', 'REJECTED'],
-  ADDITIONAL_INFORMATION_REQUIRED: ['UNDER_REVIEW', 'APPROVED', 'REJECTED'],
-};
 
 const COMPLAINT_TRANSITIONS: Record<string, string[]> = {
   OPEN: ['UNDER_REVIEW', 'WAITING_FOR_INFORMATION', 'RESOLVED', 'REJECTED', 'CLOSED'],
@@ -332,87 +329,16 @@ router.patch(
   validateBody(verificationDecisionSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const id = String(req.params.id);
-      const existing = await prisma.verificationRequest.findUnique({
-        where: { id },
-        include: { workerProfile: { select: { id: true, userId: true } } },
-      });
-      if (!existing) return res.status(404).json({ error: 'Verification request not found' });
-
       const { status, reviewNotes, checkedItems } = req.body as z.infer<
         typeof verificationDecisionSchema
       >;
-
-      const allowed = VERIFICATION_TRANSITIONS[existing.status] ?? [];
-      if (!allowed.includes(status)) {
-        return res.status(400).json({
-          error: `Invalid verification transition from ${existing.status} to ${status}`,
-        });
-      }
-
-      const workerVerifStatus =
-        status === 'APPROVED'
-          ? 'VERIFIED'
-          : status === 'REJECTED'
-            ? 'REJECTED'
-            : 'PENDING';
-
-      const updated = await prisma.$transaction(async (tx) => {
-        const vr = await tx.verificationRequest.update({
-          where: { id },
-          data: {
-            status,
-            reviewNotes,
-            checkedItems: checkedItems || existing.checkedItems,
-            reviewedById: req.user!.id,
-            reviewedAt: new Date(),
-          },
-        });
-
-        await tx.verificationHistory.create({
-          data: {
-            verificationRequestId: id,
-            fromStatus: existing.status,
-            toStatus: status,
-            actorId: req.user!.id,
-            note: reviewNotes,
-          },
-        });
-
-        await tx.workerProfile.update({
-          where: { id: existing.workerProfileId },
-          data: { verificationStatus: workerVerifStatus },
-        });
-
-        await tx.notification.create({
-          data: {
-            userId: existing.workerProfile.userId,
-            title: `Verification ${status}`,
-            message: `Your verification request is now ${status}. Note: ${reviewNotes}`,
-            type: 'VERIFICATION',
-            linkUrl: '/worker/settings',
-          },
-        });
-
-        await tx.auditLog.create({
-          data: {
-            actorId: req.user!.id,
-            action: `VERIFICATION_${status}`,
-            entityType: 'VerificationRequest',
-            entityId: id,
-            details: JSON.stringify({
-              before: existing.status,
-              after: status,
-              checkedItems,
-              reason: reviewNotes,
-            }),
-          },
-        });
-
-        return vr;
+      const updated = await processVerificationDecision({
+        id: String(req.params.id),
+        adminId: req.user!.id,
+        status,
+        reviewNotes,
+        checkedItems,
       });
-
-      await recomputeWorkerKaamScore(existing.workerProfileId);
 
       return res.status(200).json({ verificationRequest: updated });
     } catch (err) {
@@ -666,35 +592,13 @@ router.patch(
   validateBody(moderateVisibilitySchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const id = String(req.params.id);
-      const existing = await prisma.review.findUnique({ where: { id } });
-      if (!existing) return res.status(404).json({ error: 'Review not found' });
-
       const { isHidden, reason } = req.body as z.infer<typeof moderateVisibilitySchema>;
-      const updated = await prisma.$transaction(async (tx) => {
-        const r = await tx.review.update({
-          where: { id },
-          data: { isHidden },
-        });
-        await tx.moderationAction.create({
-          data: {
-            adminId: req.user!.id,
-            targetType: 'REVIEW',
-            targetId: id,
-            action: isHidden ? 'HIDE' : 'RESTORE',
-            reason,
-          },
-        });
-        await tx.auditLog.create({
-          data: {
-            actorId: req.user!.id,
-            action: 'MODERATE_REVIEW',
-            entityType: 'Review',
-            entityId: id,
-            details: JSON.stringify({ before: existing.isHidden, after: isHidden, reason }),
-          },
-        });
-        return r;
+      const updated = await moderateEntityVisibility({
+        kind: 'REVIEW',
+        id: String(req.params.id),
+        adminId: req.user!.id,
+        isHidden,
+        reason,
       });
 
       return res.status(200).json({ review: updated });
@@ -709,35 +613,13 @@ router.patch(
   validateBody(moderateVisibilitySchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const id = String(req.params.id);
-      const existing = await prisma.portfolioProject.findUnique({ where: { id } });
-      if (!existing) return res.status(404).json({ error: 'Project not found' });
-
       const { isHidden, reason } = req.body as z.infer<typeof moderateVisibilitySchema>;
-      const updated = await prisma.$transaction(async (tx) => {
-        const p = await tx.portfolioProject.update({
-          where: { id },
-          data: { isHidden },
-        });
-        await tx.moderationAction.create({
-          data: {
-            adminId: req.user!.id,
-            targetType: 'PORTFOLIO_PROJECT',
-            targetId: id,
-            action: isHidden ? 'HIDE' : 'RESTORE',
-            reason,
-          },
-        });
-        await tx.auditLog.create({
-          data: {
-            actorId: req.user!.id,
-            action: 'MODERATE_PROJECT',
-            entityType: 'PortfolioProject',
-            entityId: id,
-            details: JSON.stringify({ before: existing.isHidden, after: isHidden, reason }),
-          },
-        });
-        return p;
+      const updated = await moderateEntityVisibility({
+        kind: 'PORTFOLIO_PROJECT',
+        id: String(req.params.id),
+        adminId: req.user!.id,
+        isHidden,
+        reason,
       });
 
       return res.status(200).json({ project: updated });

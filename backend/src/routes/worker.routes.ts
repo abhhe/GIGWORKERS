@@ -7,11 +7,16 @@ import { AppError } from '../middleware/errorHandler';
 import { validateBody } from '../middleware/validate';
 import {
   calculateProfileCompletion,
-  computeWorkerBadges,
   recomputeWorkerKaamScore,
 } from '../services/profileCompletion.service';
+import {
+  getPublicWorkerProfileData,
+  getWorkerDashboardData,
+  getWorkerEarningsData,
+  getWorkerMeData,
+} from '../services/worker.service';
 import { prisma } from '../utils/db';
-import { parseJsonArray, sanitizeUser, sanitizeWorkerProfile } from '../utils/sanitize';
+import { sanitizeUser, sanitizeWorkerProfile } from '../utils/sanitize';
 import {
   deleteUploadedImageByUrl,
   imageUploadMiddleware,
@@ -67,42 +72,8 @@ router.get(
   requireRole('WORKER'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const user = await prisma.user.findUnique({
-        where: { id: req.user!.id },
-        include: {
-          workerProfile: {
-            include: {
-              skills: { include: { skill: true } },
-              portfolioProjects: { select: { id: true } },
-            },
-          },
-        },
-      });
-
-      if (!user || !user.workerProfile) {
-        return res.status(404).json({ error: 'Worker profile not found' });
-      }
-
-      const completion = calculateProfileCompletion({
-        fullName: user.fullName,
-        profile: user.workerProfile,
-        skillsCount: user.workerProfile.skills.length,
-        projectsCount: user.workerProfile.portfolioProjects.length,
-      });
-
-      return res.status(200).json({
-        user: sanitizeUser(user),
-        workerProfile: {
-          ...sanitizeWorkerProfile(user.workerProfile),
-          skills: user.workerProfile.skills.map((ws) => ({
-            id: ws.skill.id,
-            name: ws.skill.name,
-            category: ws.skill.category,
-            yearsUsed: ws.yearsUsed,
-          })),
-        },
-        profileCompletion: completion,
-      });
+      const data = await getWorkerMeData(req.user!.id);
+      return res.status(200).json(data);
     } catch (err) {
       return next(err);
     }
@@ -255,111 +226,8 @@ router.get(
   requireRole('WORKER'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const user = await prisma.user.findUnique({
-        where: { id: req.user!.id },
-        include: {
-          workerProfile: {
-            include: {
-              skills: true,
-              portfolioProjects: {
-                orderBy: { updatedAt: 'desc' },
-                take: 3,
-                select: { id: true, title: true, category: true, updatedAt: true },
-              },
-              applications: {
-                select: { id: true, status: true, updatedAt: true, job: { select: { id: true, title: true } } },
-              },
-              jobCompletions: {
-                select: { id: true },
-              },
-              reviews: {
-                where: { isHidden: false },
-                select: { rating: true },
-              },
-            },
-          },
-        },
-      });
-
-      if (!user || !user.workerProfile) {
-        return res.status(404).json({ error: 'Worker profile not found' });
-      }
-
-      const wp = user.workerProfile;
-      const [totalProjects, availableJobsCount] = await Promise.all([
-        prisma.portfolioProject.count({ where: { workerProfileId: wp.id } }),
-        prisma.job.count({ where: { status: 'OPEN' } }),
-      ]);
-
-      const completion = calculateProfileCompletion({
-        fullName: user.fullName,
-        profile: wp,
-        skillsCount: wp.skills.length,
-        projectsCount: totalProjects,
-      });
-
-      const reviewCount = wp.reviews.length;
-      const averageRating =
-        reviewCount > 0
-          ? Number((wp.reviews.reduce((sum, r) => sum + r.rating, 0) / reviewCount).toFixed(1))
-          : null;
-
-      const recentActivity = wp.portfolioProjects.map((p) => ({
-        type: 'PORTFOLIO_PROJECT',
-        title: `Project: ${p.title} (${p.category})`,
-        timestamp: p.updatedAt,
-      }));
-
-      const applicationsSubmitted = wp.applications.length;
-      const pendingApplications = wp.applications.filter((a) => a.status === 'PENDING').length;
-      const shortlistedApplications = wp.applications.filter((a) => a.status === 'SHORTLISTED').length;
-      const acceptedApplications = wp.applications.filter((a) => a.status === 'ACCEPTED').length;
-      const rejectedApplications = wp.applications.filter((a) => a.status === 'REJECTED').length;
-
-      const badges = computeWorkerBadges({
-        verificationStatus: wp.verificationStatus,
-        projectsCount: totalProjects,
-        completionPercentage: completion.percentage,
-        averageRating,
-        reviewCount,
-        completedJobsCount: wp.jobCompletions.length,
-      });
-
-      return res.status(200).json({
-        workerCode: wp.workerCode,
-        fullName: user.fullName,
-        profession: wp.profession,
-        isProfilePublic: wp.isProfilePublic,
-        availabilityStatus: wp.availabilityStatus,
-        verificationStatus: wp.verificationStatus,
-        kaamScore: wp.kaamScore,
-        badges,
-        profileCompletion: completion,
-        stats: {
-          totalPortfolioProjects: totalProjects,
-          totalCompletedJobs: wp.jobCompletions.length,
-          availableJobsCount,
-          applicationsSubmitted,
-          pendingApplications,
-          shortlistedApplications,
-          acceptedApplications,
-          rejectedApplications,
-          profileViews: wp.profileViews,
-          averageRating,
-          reviewCount,
-        },
-        recentApplicationUpdates: wp.applications
-          .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-          .slice(0, 4)
-          .map((a) => ({
-            applicationId: a.id,
-            jobId: a.job.id,
-            jobTitle: a.job.title,
-            status: a.status,
-            updatedAt: a.updatedAt,
-          })),
-        recentActivity,
-      });
+      const data = await getWorkerDashboardData(req.user!.id);
+      return res.status(200).json(data);
     } catch (err) {
       return next(err);
     }
@@ -795,76 +663,8 @@ router.get(
   requireRole('WORKER'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const worker = await prisma.workerProfile.findUnique({
-        where: { userId: req.user!.id },
-        select: { id: true },
-      });
-      if (!worker) {
-        return res.status(404).json({ error: 'Worker profile not found' });
-      }
-
-      const assignments = await prisma.jobAssignment.findMany({
-        where: {
-          workerProfileId: worker.id,
-          OR: [{ status: 'COMPLETED' }, { job: { workStatus: 'COMPLETED' } }],
-        },
-        orderBy: { updatedAt: 'desc' },
-        include: {
-          job: {
-            select: {
-              id: true,
-              title: true,
-              city: true,
-              budgetMin: true,
-              budgetMax: true,
-              budgetType: true,
-            },
-          },
-        },
-      });
-
-      const now = new Date();
-      const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-      const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-
-      let totalEarnings = 0;
-      let thisMonthEarnings = 0;
-      let lastMonthEarnings = 0;
-
-      const entries = assignments.map((a) => {
-        const amount = a.agreedRate ?? a.job.budgetMax ?? a.job.budgetMin ?? 0;
-        totalEarnings += amount;
-        if (a.updatedAt >= thisMonthStart) {
-          thisMonthEarnings += amount;
-        } else if (a.updatedAt >= lastMonthStart && a.updatedAt < thisMonthStart) {
-          lastMonthEarnings += amount;
-        }
-        return {
-          assignmentId: a.id,
-          jobId: a.job.id,
-          jobTitle: a.job.title,
-          city: a.job.city,
-          budgetType: a.job.budgetType,
-          amount,
-          completedAt: a.updatedAt,
-        };
-      });
-
-      const monthlyChangePercent =
-        lastMonthEarnings > 0
-          ? Math.round(((thisMonthEarnings - lastMonthEarnings) / lastMonthEarnings) * 100)
-          : thisMonthEarnings > 0
-            ? 100
-            : 0;
-
-      return res.status(200).json({
-        totalEarnings,
-        thisMonthEarnings,
-        lastMonthEarnings,
-        monthlyChangePercent,
-        completedJobsCount: entries.length,
-        entries,
-      });
+      const data = await getWorkerEarningsData(req.user!.id);
+      return res.status(200).json(data);
     } catch (err) {
       return next(err);
     }
@@ -875,163 +675,17 @@ router.get(
   '/:workerCode/public',
   optionalAuth,
   async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const workerCode = String(req.params.workerCode).trim();
-    const worker = await prisma.workerProfile.findUnique({
-      where: { workerCode },
-      include: {
-        user: {
-          select: {
-            fullName: true,
-            email: true,
-            phone: true,
-            isActive: true,
-            isSample: true,
-          },
-        },
-        skills: {
-          include: { skill: true },
-        },
-        portfolioProjects: {
-          where: { isHidden: false },
-          include: { media: { orderBy: { createdAt: 'asc' } } },
-          orderBy: { createdAt: 'desc' },
-        },
-        reviews: {
-          where: { isHidden: false },
-          orderBy: { createdAt: 'desc' },
-          include: {
-            customer: { select: { fullName: true } },
-          },
-        },
-        jobCompletions: { select: { id: true } },
-      },
-    });
-
-    if (!worker || !worker.user.isActive) {
-      return res.status(404).json({ error: 'Worker profile not found' });
+    try {
+      const workerCode = String(req.params.workerCode).trim();
+      const data = await getPublicWorkerProfileData(
+        workerCode,
+        req.user ? { id: req.user.id, role: req.user.role } : undefined
+      );
+      return res.status(200).json(data);
+    } catch (err) {
+      return next(err);
     }
-
-    if (!worker.isProfilePublic) {
-      return res.status(403).json({ error: 'This worker profile is currently set to private' });
-    }
-
-    await prisma.workerProfile.update({
-      where: { id: worker.id },
-      data: { profileViews: { increment: 1 } },
-    });
-
-    if (req.user?.role === 'CUSTOMER') {
-      await prisma.recentlyViewedWorker.upsert({
-        where: {
-          customerId_workerProfileId: {
-            customerId: req.user.id,
-            workerProfileId: worker.id,
-          },
-        },
-        update: { viewedAt: new Date() },
-        create: {
-          customerId: req.user.id,
-          workerProfileId: worker.id,
-        },
-      });
-    }
-
-    const reviewCount = worker.reviews.length;
-    const averageRating =
-      reviewCount > 0
-        ? Number((worker.reviews.reduce((sum, r) => sum + r.rating, 0) / reviewCount).toFixed(1))
-        : null;
-
-    const completion = calculateProfileCompletion({
-      fullName: worker.user.fullName,
-      profile: worker,
-      skillsCount: worker.skills.length,
-      projectsCount: worker.portfolioProjects.length,
-    });
-    const badges = computeWorkerBadges({
-      verificationStatus: worker.verificationStatus,
-      projectsCount: worker.portfolioProjects.length,
-      completionPercentage: completion.percentage,
-      averageRating,
-      reviewCount,
-      completedJobsCount: worker.jobCompletions.length,
-    });
-
-    return res.status(200).json({
-      workerCode: worker.workerCode,
-      fullName: worker.user.fullName,
-      isSample: worker.user.isSample,
-      profession: worker.profession,
-      profilePhotoUrl: worker.profilePhotoUrl,
-      specializations: parseJsonArray(worker.specializations),
-      experienceYears: worker.experienceYears,
-      previousExperience: worker.previousExperience,
-      certifications: worker.certifications,
-      bio: worker.bio,
-      location: {
-        city: worker.city,
-        area: worker.publicLocationLevel === 'CITY_AREA' ? worker.area : null,
-        district: worker.publicLocationLevel === 'CITY_AREA' ? worker.district : null,
-        state: worker.state,
-        serviceRadiusKm: worker.serviceRadiusKm,
-        visibilityLevel: worker.publicLocationLevel,
-      },
-      availability: {
-        status: worker.availabilityStatus,
-        preferredWorkingHours: worker.preferredWorkingHours,
-        preferredEmploymentType: worker.preferredEmploymentType,
-      },
-      contact: {
-        phone: worker.showPhonePublicly ? worker.user.phone : null,
-        email: worker.showEmailPublicly ? worker.user.email : null,
-        showPhonePublicly: worker.showPhonePublicly,
-        showEmailPublicly: worker.showEmailPublicly,
-      },
-      verification: {
-        status: worker.verificationStatus,
-        provenanceNote:
-          worker.verificationStatus === 'VERIFIED'
-            ? 'Platform-reviewed verification'
-            : 'Self-reported profile (not yet platform-verified)',
-      },
-      kaamScore: worker.kaamScore,
-      badges,
-      completedJobsCount: worker.jobCompletions.length,
-      averageRating,
-      reviewCount,
-      skills: worker.skills.map((ws) => ({
-        id: ws.skill.id,
-        name: ws.skill.name,
-        category: ws.skill.category,
-        yearsUsed: ws.yearsUsed,
-      })),
-      portfolioProjects: worker.portfolioProjects.map((p) => ({
-        id: p.id,
-        title: p.title,
-        category: p.category,
-        description: p.description,
-        skillsDemonstrated: parseJsonArray(p.skillsDemonstrated),
-        location: p.location,
-        completionDate: p.completionDate,
-        duration: p.duration,
-        provenance: p.provenance,
-        createdAt: p.createdAt,
-        updatedAt: p.updatedAt,
-        media: p.media,
-      })),
-      reviews: worker.reviews.map((r) => ({
-        id: r.id,
-        rating: r.rating,
-        comment: r.comment,
-        customerName: r.customer.fullName,
-        isCustomerConfirmed: r.isCustomerConfirmed,
-        createdAt: r.createdAt,
-      })),
-    });
-  } catch (err) {
-    return next(err);
   }
-});
+);
 
 export default router;

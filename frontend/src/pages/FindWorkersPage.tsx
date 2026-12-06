@@ -2,23 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Filter, GitCompare, LocateFixed, Search, Sparkles, X } from 'lucide-react';
 import { ApiError, apiRequest } from '../api/client';
+import { Pagination } from '../components/Pagination';
 import { VoiceInputButton } from '../components/VoiceInputButton';
 import { WorkerCard } from '../components/WorkerCard';
+import { PROFESSIONS } from '../constants/trades';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { SkillItem, WorkerSearchItem } from '../types';
-
-const PROFESSIONS = [
-  'Electrician',
-  'Plumber',
-  'Carpenter',
-  'Mason',
-  'Painter',
-  'Welder',
-  'Construction Labourer',
-  'Furniture Craftsman',
-  'Tile Installer',
-];
 
 export function FindWorkersPage() {
   const { user } = useAuth();
@@ -377,6 +367,7 @@ export function FindWorkersPage() {
               Profession
             </label>
             <select
+              aria-label="Profession"
               value={profession}
               onChange={(e) => {
                 setProfession(e.target.value);
@@ -457,6 +448,7 @@ export function FindWorkersPage() {
               Availability
             </label>
             <select
+              aria-label="Availability"
               value={availability}
               onChange={(e) => {
                 setAvailability(e.target.value);
@@ -475,6 +467,7 @@ export function FindWorkersPage() {
               Min Customer Rating
             </label>
             <select
+              aria-label="Minimum Customer Rating"
               value={minRating}
               onChange={(e) => {
                 setMinRating(e.target.value);
@@ -558,6 +551,7 @@ export function FindWorkersPage() {
               </button>
               <span className="text-slate-500">Sort by:</span>
               <select
+                aria-label="Sort workers by"
                 value={sort}
                 onChange={(e) => {
                   setSort(e.target.value);
@@ -613,27 +607,12 @@ export function FindWorkersPage() {
             </div>
           )}
 
-          {totalPages > 1 && (
-            <div className="mt-6 flex items-center justify-center gap-2">
-              <button
-                disabled={page <= 1}
-                onClick={() => setPage((p) => p - 1)}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm disabled:opacity-40"
-              >
-                Previous
-              </button>
-              <span className="text-sm text-slate-600">
-                Page {page} of {totalPages}
-              </span>
-              <button
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm disabled:opacity-40"
-              >
-                Next
-              </button>
-            </div>
-          )}
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            onPageChange={setPage}
+            ariaLabel="Workers pagination"
+          />
         </div>
       </div>
 

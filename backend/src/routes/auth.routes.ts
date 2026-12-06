@@ -143,7 +143,7 @@ router.post(
       const passwordHash = await bcrypt.hash(data.password, 10);
 
       const result = await prisma.$transaction(async (tx) => {
-        const workerCode = await generateUniqueWorkerCode(tx as unknown as typeof prisma);
+        const workerCode = await generateUniqueWorkerCode(tx);
         const user = await tx.user.create({
           data: {
             fullName: data.fullName,
@@ -301,6 +301,11 @@ router.post('/logout', requireAuth, async (req: Request, res: Response, next: Ne
           expiresAt,
         },
       });
+
+      // Best-effort cleanup of expired revoked tokens
+      await prisma.revokedToken
+        .deleteMany({ where: { expiresAt: { lt: new Date() } } })
+        .catch(() => {});
     }
 
     res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });

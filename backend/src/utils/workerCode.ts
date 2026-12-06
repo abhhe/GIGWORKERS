@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -12,7 +12,9 @@ function randomCodePart(length: number): string {
   return out;
 }
 
-export async function generateUniqueWorkerCode(prismaClient: PrismaClient): Promise<string> {
+export async function generateUniqueWorkerCode(
+  prismaClient: PrismaClient | Prisma.TransactionClient
+): Promise<string> {
   for (let attempt = 0; attempt < 10; attempt += 1) {
     const candidate = `KS-W-${randomCodePart(6)}`;
     const existing = await prismaClient.workerProfile.findUnique({

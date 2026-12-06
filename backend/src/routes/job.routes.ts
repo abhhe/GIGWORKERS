@@ -4,7 +4,15 @@ import { z } from 'zod';
 import { optionalAuth, requireAuth, requireRole } from '../middleware/auth';
 import { validateBody } from '../middleware/validate';
 import { evaluateWorkerMatch } from '../services/matching.service';
-import { recomputeWorkerKaamScore } from '../services/profileCompletion.service';
+import {
+  confirmJobCompletion,
+  createJobReview,
+  formatJob,
+  requestJobCompletion,
+  resolveSkillIds,
+  startJobWork,
+  verifyJobParticipant,
+} from '../services/job.service';
 import { prisma } from '../utils/db';
 import { parseJsonArray } from '../utils/sanitize';
 
@@ -49,94 +57,6 @@ const reviewSchema = z.object({
   comment: z.string().trim().min(5, 'Please write a brief review').max(1000),
   applicationId: z.string().uuid().optional(),
 });
-
-async function resolveSkillIds(skillNames: string[], category: string): Promise<string[]> {
-  const ids: string[] = [];
-  for (const rawName of skillNames) {
-    const name = rawName.trim();
-    if (!name) continue;
-    let skill = await prisma.skill.findUnique({ where: { name } });
-    if (!skill) {
-      skill = await prisma.skill.create({ data: { name, category } });
-    }
-    ids.push(skill.id);
-  }
-  return Array.from(new Set(ids));
-}
-
-function formatJob(job: {
-  id: string;
-  customerId: string;
-  title: string;
-  description: string;
-  tradeCategory: string;
-  state: string;
-  district: string;
-  city: string;
-  area: string;
-  workType: string;
-  budgetMin: number | null;
-  budgetMax: number | null;
-  budgetType: string;
-  expectedStartDate: string;
-  expectedDuration: string;
-  workersRequired: number;
-  minExperienceYears: number;
-  urgency: string;
-  applicationDeadline: string;
-  contactPreference: string;
-  status: string;
-  workStatus: string;
-  completionRequestedBy: string | null;
-  cancellationReason: string | null;
-  disputeReason: string | null;
-  isSample: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-  customer?: { fullName: string; customerProfile?: { customerType: string; city: string } | null };
-  requiredSkills?: Array<{ skill: { id: string; name: string; category: string } }>;
-  _count?: { applications: number; assignments: number };
-}) {
-  return {
-    id: job.id,
-    title: job.title,
-    description: job.description,
-    tradeCategory: job.tradeCategory,
-    state: job.state,
-    district: job.district,
-    city: job.city,
-    area: job.area,
-    workType: job.workType,
-    budgetMin: job.budgetMin,
-    budgetMax: job.budgetMax,
-    budgetType: job.budgetType,
-    expectedStartDate: job.expectedStartDate,
-    expectedDuration: job.expectedDuration,
-    workersRequired: job.workersRequired,
-    minExperienceYears: job.minExperienceYears,
-    urgency: job.urgency,
-    applicationDeadline: job.applicationDeadline,
-    contactPreference: job.contactPreference,
-    status: job.status,
-    workStatus: job.workStatus,
-    completionRequestedBy: job.completionRequestedBy,
-    cancellationReason: job.cancellationReason,
-    disputeReason: job.disputeReason,
-    isSample: job.isSample,
-    createdAt: job.createdAt,
-    updatedAt: job.updatedAt,
-    customer: job.customer
-      ? {
-          fullName: job.customer.fullName,
-          customerType: job.customer.customerProfile?.customerType ?? 'INDIVIDUAL',
-          city: job.customer.customerProfile?.city ?? job.city,
-        }
-      : undefined,
-    requiredSkills: job.requiredSkills?.map((js) => js.skill) ?? [],
-    applicationCount: job._count?.applications ?? 0,
-    assignmentCount: job._count?.assignments ?? 0,
-  };
-}
 
 router.post(
   '/',
@@ -542,68 +462,10 @@ router.delete(
   }
 );
 
-async function verifyJobParticipant(jobId: string, userId: string, role: string) {
-  const job = await prisma.job.findUnique({
-    where: { id: jobId },
-    include: {
-      assignments: {
-        where: { status: 'ACTIVE' },
-        include: { workerProfile: { select: { id: true, userId: true } } },
-      },
-    },
-  });
-  if (!job) return { error: 404 as const, message: 'Job not found', job: null };
-
-  const isOwner = role === 'CUSTOMER' && job.customerId === userId;
-  const isAssignedWorker =
-    role === 'WORKER' && job.assignments.some((a) => a.workerProfile.userId === userId);
-
-  if (!isOwner && !isAssignedWorker) {
-    return { error: 403 as const, message: 'Forbidden: not a participant of this job', job: null };
-  }
-  return { error: null, message: '', job };
-}
-
 router.post('/:jobId/start', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const check = await verifyJobParticipant(String(req.params.jobId), req.user!.id, req.user!.role);
-    if (check.error || !check.job) {
-      return res.status(check.error || 404).json({ error: check.message });
-    }
-    const job = check.job;
-    if (job.assignments.length === 0) {
-      return res.status(400).json({ error: 'Cannot start work before a worker is accepted' });
-    }
-    if (job.workStatus !== 'NOT_STARTED') {
-      return res.status(400).json({ error: `Cannot start work from state ${job.workStatus}` });
-    }
-
-    const updated = await prisma.$transaction(async (tx) => {
-      const j = await tx.job.update({
-        where: { id: job.id },
-        data: { workStatus: 'IN_PROGRESS', status: 'IN_PROGRESS' },
-      });
-
-      const targetUserIds =
-        req.user!.role === 'CUSTOMER'
-          ? job.assignments.map((a) => a.workerProfile.userId)
-          : [job.customerId];
-
-      for (const uid of targetUserIds) {
-        await tx.notification.create({
-          data: {
-            userId: uid,
-            title: 'Work Started',
-            message: `Work has commenced on "${job.title}".`,
-            type: 'JOB_UPDATE',
-            linkUrl: `/jobs/${job.id}`,
-          },
-        });
-      }
-      return j;
-    });
-
-    return res.status(200).json({ job: updated });
+    const job = await startJobWork(String(req.params.jobId), req.user!.id, req.user!.role);
+    return res.status(200).json({ job });
   } catch (err) {
     return next(err);
   }
@@ -611,44 +473,8 @@ router.post('/:jobId/start', requireAuth, async (req: Request, res: Response, ne
 
 router.post('/:jobId/completion-request', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const check = await verifyJobParticipant(String(req.params.jobId), req.user!.id, req.user!.role);
-    if (check.error || !check.job) {
-      return res.status(check.error || 404).json({ error: check.message });
-    }
-    const job = check.job;
-    if (job.workStatus !== 'IN_PROGRESS') {
-      return res.status(400).json({ error: 'Work must be IN_PROGRESS to request completion' });
-    }
-
-    const updated = await prisma.$transaction(async (tx) => {
-      const j = await tx.job.update({
-        where: { id: job.id },
-        data: {
-          workStatus: 'COMPLETION_REQUESTED',
-          completionRequestedBy: req.user!.role,
-        },
-      });
-
-      const targetUserIds =
-        req.user!.role === 'CUSTOMER'
-          ? job.assignments.map((a) => a.workerProfile.userId)
-          : [job.customerId];
-
-      for (const uid of targetUserIds) {
-        await tx.notification.create({
-          data: {
-            userId: uid,
-            title: 'Completion Confirmation Requested',
-            message: `Completion confirmation was requested for "${job.title}".`,
-            type: 'JOB_UPDATE',
-            linkUrl: `/jobs/${job.id}`,
-          },
-        });
-      }
-      return j;
-    });
-
-    return res.status(200).json({ job: updated });
+    const job = await requestJobCompletion(String(req.params.jobId), req.user!.id, req.user!.role);
+    return res.status(200).json({ job });
   } catch (err) {
     return next(err);
   }
@@ -656,71 +482,8 @@ router.post('/:jobId/completion-request', requireAuth, async (req: Request, res:
 
 router.post('/:jobId/completion-confirm', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const check = await verifyJobParticipant(String(req.params.jobId), req.user!.id, req.user!.role);
-    if (check.error || !check.job) {
-      return res.status(check.error || 404).json({ error: check.message });
-    }
-    const job = check.job;
-    if (job.workStatus !== 'COMPLETION_REQUESTED') {
-      return res.status(400).json({ error: 'Completion has not been requested for this job' });
-    }
-    if (job.completionRequestedBy === req.user!.role) {
-      return res.status(400).json({ error: 'The other party must confirm completion' });
-    }
-
-    const updated = await prisma.$transaction(async (tx) => {
-      const j = await tx.job.update({
-        where: { id: job.id },
-        data: { workStatus: 'COMPLETED', status: 'COMPLETED' },
-      });
-
-      for (const assignment of job.assignments) {
-        await tx.jobAssignment.update({
-          where: { id: assignment.id },
-          data: { status: 'COMPLETED' },
-        });
-
-        await tx.jobCompletion.upsert({
-          where: { applicationId: assignment.applicationId },
-          update: {},
-          create: {
-            jobId: job.id,
-            applicationId: assignment.applicationId,
-            customerId: job.customerId,
-            workerProfileId: assignment.workerProfileId,
-            notes: 'Confirmed by both parties',
-          },
-        });
-
-        await tx.notification.create({
-          data: {
-            userId: assignment.workerProfile.userId,
-            title: 'Job Completed',
-            message: `"${job.title}" has been confirmed as completed!`,
-            type: 'JOB_UPDATE',
-            linkUrl: `/jobs/${job.id}`,
-          },
-        });
-      }
-
-      await tx.notification.create({
-        data: {
-          userId: job.customerId,
-          title: 'Job Completed',
-          message: `"${job.title}" is now marked completed. You can submit a review.`,
-          type: 'JOB_UPDATE',
-          linkUrl: `/jobs/${job.id}`,
-        },
-      });
-
-      return j;
-    });
-
-    for (const assignment of job.assignments) {
-      await recomputeWorkerKaamScore(assignment.workerProfileId);
-    }
-
-    return res.status(200).json({ job: updated });
+    const job = await confirmJobCompletion(String(req.params.jobId), req.user!.id, req.user!.role);
+    return res.status(200).json({ job });
   } catch (err) {
     return next(err);
   }
@@ -732,11 +495,7 @@ router.post(
   validateBody(reasonSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const check = await verifyJobParticipant(String(req.params.jobId), req.user!.id, req.user!.role);
-      if (check.error || !check.job) {
-        return res.status(check.error || 404).json({ error: check.message });
-      }
-      const job = check.job;
+      const job = await verifyJobParticipant(String(req.params.jobId), req.user!.id, req.user!.role);
       const { reason } = req.body as z.infer<typeof reasonSchema>;
 
       const updated = await prisma.job.update({
@@ -758,69 +517,14 @@ router.post(
   validateBody(reviewSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const jobId = String(req.params.jobId);
-      const job = await prisma.job.findUnique({
-        where: { id: jobId },
-        include: {
-          assignments: {
-            where: { status: 'COMPLETED' },
-            include: { workerProfile: { select: { id: true, userId: true } } },
-          },
-          reviews: true,
-        },
-      });
-
-      if (!job) return res.status(404).json({ error: 'Job not found' });
-      if (job.customerId !== req.user!.id) {
-        return res.status(403).json({ error: 'Forbidden: you do not own this job' });
-      }
-      if (job.workStatus !== 'COMPLETED' || job.assignments.length === 0) {
-        return res.status(400).json({ error: 'Reviews can only be submitted for confirmed completed jobs' });
-      }
-
       const { rating, comment, applicationId } = req.body as z.infer<typeof reviewSchema>;
-      const targetAssignment = applicationId
-        ? job.assignments.find((a) => a.applicationId === applicationId)
-        : job.assignments[0];
-
-      if (!targetAssignment) {
-        return res.status(404).json({ error: 'Completed assignment not found for this job' });
-      }
-
-      const alreadyReviewed = job.reviews.some(
-        (r) => r.applicationId === targetAssignment.applicationId
-      );
-      if (alreadyReviewed) {
-        return res.status(409).json({ error: 'A review has already been submitted for this assignment' });
-      }
-
-      const review = await prisma.$transaction(async (tx) => {
-        const created = await tx.review.create({
-          data: {
-            jobId: job.id,
-            applicationId: targetAssignment.applicationId,
-            customerId: req.user!.id,
-            workerProfileId: targetAssignment.workerProfileId,
-            rating,
-            comment,
-            isCustomerConfirmed: true,
-          },
-        });
-
-        await tx.notification.create({
-          data: {
-            userId: targetAssignment.workerProfile.userId,
-            title: 'New Customer Review',
-            message: `You received a ${rating}/5 review for "${job.title}".`,
-            type: 'REVIEW',
-            linkUrl: `/jobs/${job.id}`,
-          },
-        });
-
-        return created;
+      const review = await createJobReview({
+        jobId: String(req.params.jobId),
+        customerId: req.user!.id,
+        rating,
+        comment,
+        applicationId,
       });
-
-      await recomputeWorkerKaamScore(targetAssignment.workerProfileId);
 
       return res.status(201).json({ review });
     } catch (err) {

@@ -103,17 +103,25 @@ export function RegisterPage() {
         </div>
 
         {error && (
-          <div className="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">
+          <div
+            role="alert"
+            aria-live="polite"
+            className="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700"
+          >
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Full Name</label>
+            <label htmlFor="reg-fullname" className="block text-sm font-medium text-slate-700 mb-1">
+              Full Name
+            </label>
             <input
+              id="reg-fullname"
               type="text"
               required
+              autoComplete="name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
@@ -122,9 +130,13 @@ export function RegisterPage() {
 
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Email</label>
+              <label htmlFor="reg-email" className="block text-sm font-medium text-slate-700 mb-1">
+                Email
+              </label>
               <input
+                id="reg-email"
                 type="email"
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Optional if phone provided"
@@ -132,9 +144,13 @@ export function RegisterPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Phone</label>
+              <label htmlFor="reg-phone" className="block text-sm font-medium text-slate-700 mb-1">
+                Phone
+              </label>
               <input
+                id="reg-phone"
                 type="tel"
+                autoComplete="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="10-digit number"
@@ -144,13 +160,15 @@ export function RegisterPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+            <label htmlFor="reg-password" className="block text-sm font-medium text-slate-700 mb-1">
               Password (min 8 chars, letters + numbers)
             </label>
             <input
+              id="reg-password"
               type="password"
               required
               minLength={8}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
@@ -161,10 +179,11 @@ export function RegisterPage() {
             <>
               <div className="grid sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label htmlFor="reg-profession" className="block text-sm font-medium text-slate-700 mb-1">
                     Primary Profession
                   </label>
                   <select
+                    id="reg-profession"
                     value={profession}
                     onChange={(e) => setProfession(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
@@ -177,10 +196,11 @@ export function RegisterPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label htmlFor="reg-experience" className="block text-sm font-medium text-slate-700 mb-1">
                     Experience (Years)
                   </label>
                   <input
+                    id="reg-experience"
                     type="number"
                     min={0}
                     max={60}
@@ -191,10 +211,11 @@ export function RegisterPage() {
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
+                <label htmlFor="reg-language" className="block text-sm font-medium text-slate-700 mb-1">
                   Preferred Language
                 </label>
                 <select
+                  id="reg-language"
                   value={preferredLanguage}
                   onChange={(e) => setPreferredLanguage(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
@@ -211,8 +232,11 @@ export function RegisterPage() {
             </>
           ) : (
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Customer Type</label>
+              <label htmlFor="reg-customer-type" className="block text-sm font-medium text-slate-700 mb-1">
+                Customer Type
+              </label>
               <select
+                id="reg-customer-type"
                 value={customerType}
                 onChange={(e) =>
                   setCustomerType(e.target.value as 'INDIVIDUAL' | 'CONTRACTOR' | 'BUSINESS')
@@ -228,8 +252,11 @@ export function RegisterPage() {
 
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">City</label>
+              <label htmlFor="reg-city" className="block text-sm font-medium text-slate-700 mb-1">
+                City
+              </label>
               <input
+                id="reg-city"
                 type="text"
                 required
                 value={city}
@@ -238,8 +265,11 @@ export function RegisterPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Area / Locality</label>
+              <label htmlFor="reg-area" className="block text-sm font-medium text-slate-700 mb-1">
+                Area / Locality
+              </label>
               <input
+                id="reg-area"
                 type="text"
                 value={area}
                 onChange={(e) => setArea(e.target.value)}
