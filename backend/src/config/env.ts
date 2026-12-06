@@ -1,7 +1,24 @@
+import crypto from 'crypto';
+import fs from 'fs';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
 dotenv.config();
+
+const defaultDbUrl = fs.existsSync('/var/data')
+  ? 'file:/var/data/kaam-setu.db'
+  : 'file:./dev.db';
+
+if (!process.env.DATABASE_URL) {
+  process.env.DATABASE_URL = defaultDbUrl;
+}
+
+if (!process.env.JWT_SECRET) {
+  process.env.JWT_SECRET =
+    process.env.NODE_ENV === 'test'
+      ? 'kaam-setu-test-jwt-secret-key-32-chars'
+      : crypto.randomBytes(32).toString('hex');
+}
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -33,6 +50,7 @@ if (
 
 export const env = {
   ...parsed.data,
+  IS_PERSISTENT_DISK: fs.existsSync('/var/data'),
   CORS_ORIGINS: parsed.data.CORS_ORIGIN.split(',')
     .map((origin) => origin.trim())
     .filter(Boolean),

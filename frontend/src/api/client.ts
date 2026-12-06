@@ -1,5 +1,11 @@
 const TOKEN_KEY = 'kaamsetu_token';
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const DEFAULT_PROD_API = 'https://gigworkers-1.onrender.com';
+const isLocalHost =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+const API_BASE = (
+  import.meta.env.VITE_API_BASE_URL || (isLocalHost ? '' : DEFAULT_PROD_API)
+).replace(/\/$/, '');
 
 export class ApiError extends Error {
   public readonly status: number;

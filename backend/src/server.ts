@@ -10,10 +10,11 @@ async function startServer() {
     process.exit(1);
   }
 
-  const server = app.listen(env.PORT, () => {
+  const server = app.listen(env.PORT, '0.0.0.0', () => {
     logger.info('server_started', {
       port: env.PORT,
       nodeEnv: env.NODE_ENV,
+      persistentDisk: env.IS_PERSISTENT_DISK,
       docsUrl: `http://localhost:${env.PORT}/api/v1/docs`,
     });
   });

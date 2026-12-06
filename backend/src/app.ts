@@ -31,10 +31,26 @@ app.use(
     crossOriginResourcePolicy: { policy: 'cross-origin' },
   })
 );
+function isAllowedOrigin(origin: string): boolean {
+  if (env.CORS_ORIGINS.includes(origin)) return true;
+  try {
+    const u = new URL(origin);
+    if (
+      u.protocol === 'https:' &&
+      (u.hostname.endsWith('.onrender.com') || u.hostname.endsWith('.vercel.app'))
+    ) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || env.CORS_ORIGINS.includes(origin)) {
+      if (!origin || isAllowedOrigin(origin)) {
         callback(null, true);
         return;
       }
@@ -53,9 +69,19 @@ async function healthHandler(_req: express.Request, res: express.Response) {
   return res.status(statusCode).json({
     status: dbConnected ? 'ok' : 'degraded',
     database: dbConnected ? 'connected' : 'disconnected',
+    persistence: env.IS_PERSISTENT_DISK ? 'persistent-disk' : 'ephemeral-local',
     timestamp: new Date().toISOString(),
   });
 }
+
+app.get('/', (_req: express.Request, res: express.Response) => {
+  return res.status(200).json({
+    service: 'KAAM-SETU Backend API',
+    status: 'ok',
+    docsUrl: '/api/v1/docs',
+    healthUrl: '/api/v1/health',
+  });
+});
 
 app.get('/health', healthHandler);
 app.get('/api/v1/health', healthHandler);
